@@ -1,0 +1,19 @@
+# Local data — regenerated on every ingestion run
+data/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# AWS install leftovers
+aws/
+awscliv2.zip
+
+# IDE
+.vscode/
+*.swp
+
+# OS
+.DS_Store
