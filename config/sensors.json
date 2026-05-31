@@ -1,0 +1,259 @@
+{
+  "cities": [
+    {
+      "city": "Cincinnati",
+      "country": "US",
+      "lat": 39.1031,
+      "lng": -84.512,
+      "location_id": 1559,
+      "location_name": "Taft NCore PAMS",
+      "sensors": [
+        {
+          "sensor_id": 2746,
+          "parameter": "co",
+          "units": "ppm"
+        },
+        {
+          "sensor_id": 3029,
+          "parameter": "no2",
+          "units": "ppm"
+        },
+        {
+          "sensor_id": 3020,
+          "parameter": "o3",
+          "units": "ppm"
+        },
+        {
+          "sensor_id": 3018,
+          "parameter": "pm10",
+          "units": "\u00b5g/m\u00b3"
+        },
+        {
+          "sensor_id": 3017,
+          "parameter": "pm25",
+          "units": "\u00b5g/m\u00b3"
+        },
+        {
+          "sensor_id": 3019,
+          "parameter": "so2",
+          "units": "ppm"
+        }
+      ]
+    },
+    {
+      "city": "Los Angeles",
+      "country": "US",
+      "lat": 34.0522,
+      "lng": -118.2437,
+      "location_id": 1575,
+      "location_name": "Los Angeles - N. Mai",
+      "sensors": [
+        {
+          "sensor_id": 8681,
+          "parameter": "co",
+          "units": "ppm"
+        },
+        {
+          "sensor_id": 8684,
+          "parameter": "no2",
+          "units": "ppm"
+        },
+        {
+          "sensor_id": 2772,
+          "parameter": "o3",
+          "units": "ppm"
+        },
+        {
+          "sensor_id": 2773,
+          "parameter": "pm10",
+          "units": "\u00b5g/m\u00b3"
+        },
+        {
+          "sensor_id": 2775,
+          "parameter": "pm25",
+          "units": "\u00b5g/m\u00b3"
+        },
+        {
+          "sensor_id": 8683,
+          "parameter": "so2",
+          "units": "ppm"
+        }
+      ]
+    },
+    {
+      "city": "Delhi",
+      "country": "IN",
+      "lat": 28.6139,
+      "lng": 77.209,
+      "location_id": 17,
+      "location_name": "R K Puram, Delhi - DPCC",
+      "sensors": [
+        {
+          "sensor_id": 12234782,
+          "parameter": "co",
+          "units": "ppb"
+        },
+        {
+          "sensor_id": 392,
+          "parameter": "co",
+          "units": "\u00b5g/m\u00b3"
+        },
+        {
+          "sensor_id": 36,
+          "parameter": "no2",
+          "units": "\u00b5g/m\u00b3"
+        },
+        {
+          "sensor_id": 12234784,
+          "parameter": "no2",
+          "units": "ppb"
+        },
+        {
+          "sensor_id": 394,
+          "parameter": "o3",
+          "units": "\u00b5g/m\u00b3"
+        },
+        {
+          "sensor_id": 12234785,
+          "parameter": "o3",
+          "units": "\u00b5g/m\u00b3"
+        },
+        {
+          "sensor_id": 12234786,
+          "parameter": "pm10",
+          "units": "\u00b5g/m\u00b3"
+        },
+        {
+          "sensor_id": 399,
+          "parameter": "pm10",
+          "units": "\u00b5g/m\u00b3"
+        },
+        {
+          "sensor_id": 12234787,
+          "parameter": "pm25",
+          "units": "\u00b5g/m\u00b3"
+        },
+        {
+          "sensor_id": 35,
+          "parameter": "pm25",
+          "units": "\u00b5g/m\u00b3"
+        },
+        {
+          "sensor_id": 12234789,
+          "parameter": "so2",
+          "units": "ppb"
+        },
+        {
+          "sensor_id": 393,
+          "parameter": "so2",
+          "units": "\u00b5g/m\u00b3"
+        }
+      ]
+    },
+    {
+      "city": "London",
+      "country": "GB",
+      "lat": 51.5074,
+      "lng": -0.1278,
+      "location_id": 154,
+      "location_name": "London Marylebone Road - UKA00315",
+      "sensors": [
+        {
+          "sensor_id": 1304850,
+          "parameter": "co",
+          "units": "\u00b5g/m\u00b3"
+        },
+        {
+          "sensor_id": 241,
+          "parameter": "no2",
+          "units": "\u00b5g/m\u00b3"
+        },
+        {
+          "sensor_id": 243,
+          "parameter": "o3",
+          "units": "\u00b5g/m\u00b3"
+        },
+        {
+          "sensor_id": 245,
+          "parameter": "pm10",
+          "units": "\u00b5g/m\u00b3"
+        },
+        {
+          "sensor_id": 246,
+          "parameter": "pm25",
+          "units": "\u00b5g/m\u00b3"
+        },
+        {
+          "sensor_id": 4957,
+          "parameter": "so2",
+          "units": "\u00b5g/m\u00b3"
+        }
+      ]
+    },
+    {
+      "city": "Mexico City",
+      "country": "MX",
+      "lat": 19.4326,
+      "lng": -99.1332,
+      "location_id": 480393,
+      "location_name": "Ajusco Medio",
+      "sensors": [
+        {
+          "sensor_id": 2694056,
+          "parameter": "co",
+          "units": "ppm"
+        },
+        {
+          "sensor_id": 16318586,
+          "parameter": "co",
+          "units": "ppb"
+        },
+        {
+          "sensor_id": 16318588,
+          "parameter": "no2",
+          "units": "ppb"
+        },
+        {
+          "sensor_id": 2694046,
+          "parameter": "no2",
+          "units": "ppm"
+        },
+        {
+          "sensor_id": 16318590,
+          "parameter": "o3",
+          "units": "\u00b5g/m\u00b3"
+        },
+        {
+          "sensor_id": 2694054,
+          "parameter": "o3",
+          "units": "ppm"
+        },
+        {
+          "sensor_id": 16318591,
+          "parameter": "pm10",
+          "units": "\u00b5g/m\u00b3"
+        },
+        {
+          "sensor_id": 3836341,
+          "parameter": "pm10",
+          "units": "\u00b5g/m\u00b3"
+        },
+        {
+          "sensor_id": 16318592,
+          "parameter": "pm25",
+          "units": "\u00b5g/m\u00b3"
+        },
+        {
+          "sensor_id": 3836342,
+          "parameter": "pm25",
+          "units": "\u00b5g/m\u00b3"
+        },
+        {
+          "sensor_id": 2694044,
+          "parameter": "so2",
+          "units": "ppm"
+        }
+      ]
+    }
+  ]
+}
