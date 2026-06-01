@@ -17,3 +17,4 @@ awscliv2.zip
 
 # OS
 .DS_Store
+.venv-dbt/
