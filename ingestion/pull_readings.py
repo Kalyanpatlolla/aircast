@@ -40,6 +40,14 @@ FRESHNESS_HOURS = 24
 # ---------------------------------------------------------------------------
 
 def load_config() -> dict:
+    """Load sensors.json. From S3 if running in Lambda, otherwise from local disk."""
+    if S3_BUCKET and os.environ.get("AWS_LAMBDA_FUNCTION_NAME"):
+        # We're inside a Lambda — fetch config from S3
+        import boto3
+        s3 = boto3.client("s3")
+        obj = s3.get_object(Bucket=S3_BUCKET, Key="config/sensors.json")
+        return json.loads(obj["Body"].read())
+    # Local dev mode — read from disk
     if not CONFIG_PATH.exists():
         sys.exit(f"ERROR: {CONFIG_PATH} not found. Run discover_sensors.py first.")
     return json.loads(CONFIG_PATH.read_text())
@@ -196,6 +204,14 @@ def main():
     location = write_output(rows, ingested_at)
     if location:
         print(f"✅ Wrote {location}")
+        
+def lambda_handler(event, context):
+    """AWS Lambda entry point. Called by EventBridge on a schedule.
+
+    Reuses main() — same code runs locally and in Lambda.
+    """
+    main()
+    return {"statusCode": 200, "body": "ingestion complete"}
 
 
 if __name__ == "__main__":
