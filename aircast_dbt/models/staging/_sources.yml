@@ -1,0 +1,31 @@
+version: 2
+
+sources:
+  - name: aircast_raw
+    description: "Raw air quality readings written by the ingestion Lambda."
+    database: awsdatacatalog
+    schema: aircast
+    tables:
+      - name: raw_readings
+        description: "One row per (sensor reading × ingestion run). Append-only."
+        columns:
+          - name: city
+            description: "City name (e.g. Cincinnati)."
+          - name: country
+            description: "ISO country code."
+          - name: location_id
+            description: "OpenAQ station ID."
+          - name: sensor_id
+            description: "OpenAQ sensor ID. Unique per (station, pollutant)."
+          - name: parameter
+            description: "Pollutant code (pm25, pm10, no2, o3, so2, co)."
+          - name: value
+            description: "Pollutant concentration."
+          - name: units
+            description: "Measurement unit (µg/m³ or ppm/ppb)."
+          - name: measured_at_utc
+            description: "When the sensor recorded the reading."
+          - name: ingested_at_utc
+            description: "When our Lambda fetched the reading."
+          - name: dt
+            description: "Partition column: ingestion date (YYYY-MM-DD)."

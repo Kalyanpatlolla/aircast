@@ -18,3 +18,11 @@ awscliv2.zip
 # OS
 .DS_Store
 .venv-dbt/
+
+# dbt
+logs/
+target/
+aircast_dbt/logs/
+aircast_dbt/target/
+aircast_dbt/dbt_packages/
+.user.yml

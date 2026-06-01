@@ -1,0 +1,30 @@
+version: 2
+
+models:
+  - name: mart_aqi_current
+    description: "One row per (city, parameter) showing latest reading + AQI category."
+    columns:
+      - name: city
+        tests:
+          - not_null
+      - name: parameter
+        tests:
+          - not_null
+      - name: value
+        tests:
+          - not_null
+      - name: aqi_category
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['Good', 'Moderate', 'Unhealthy for Sensitive', 'Unhealthy', 'Hazardous', 'N/A']
+
+  - name: mart_aqi_features
+    description: "ML feature table for next-hour pollution forecasting."
+    columns:
+      - name: target_next_hour
+        tests:
+          - not_null
+      - name: hour_utc
+        tests:
+          - not_null

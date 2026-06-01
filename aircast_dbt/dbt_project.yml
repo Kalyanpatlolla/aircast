@@ -1,0 +1,35 @@
+name: 'aircast_dbt'
+version: '1.0.0'
+
+profile: 'aircast_dbt'
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+analysis-paths: ["analyses"]
+
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+# Configure all models by folder
+models:
+  aircast_dbt:
+    # Default for any model not otherwise configured
+    +materialized: view
+
+    staging:
+      +materialized: view
+      +schema: staging      # tables land in Glue DB 'aircast_dbt_staging'
+
+    intermediate:
+      +materialized: view
+      +schema: intermediate
+
+    marts:
+      +materialized: table  # marts are physical Parquet tables for speed
+      +schema: marts
+      +format: parquet
+      +s3_data_naming: schema_table
