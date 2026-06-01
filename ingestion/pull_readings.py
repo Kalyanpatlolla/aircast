@@ -1,13 +1,16 @@
 """
-pull_readings.py — fetch latest readings for every location in config/sensors.json
-using /v3/locations/{id}/latest (one call per city instead of per sensor),
-and write them as a Parquet file under data/raw/dt=YYYY-MM-DD/HH-MM-SS.parquet
+pull_readings.py — fetch latest OpenAQ readings and write Parquet to S3 (or local disk).
 
-Drops readings older than FRESHNESS_HOURS — OpenAQ's "latest" can be years stale.
+Dual-mode design:
+  - If env var AIRCAST_S3_BUCKET is set → writes to s3://$BUCKET/raw/dt=.../HH-MM-SS.parquet
+  - If unset                            → writes to data/raw/dt=.../HH-MM-SS.parquet (local)
 
-Phase 1B: runs LOCALLY. Phase 1C: same logic, writes to S3. Phase 1D: deployed as Lambda.
+Same code runs locally (for fast iteration) and in Lambda (production).
+
+Drops readings older than FRESHNESS_HOURS — OpenAQ "latest" can be years stale.
 """
 
+import io
 import json
 import os
 import sys
@@ -22,12 +25,19 @@ OPENAQ_API_KEY = os.environ.get("OPENAQ_API_KEY")
 if not OPENAQ_API_KEY:
     sys.exit("ERROR: OPENAQ_API_KEY env var is empty.")
 
+S3_BUCKET = os.environ.get("AIRCAST_S3_BUCKET")  # if set, write to S3; else local
+S3_PREFIX = "raw"
+
 BASE_URL = "https://api.openaq.org/v3"
 HEADERS = {"X-API-Key": OPENAQ_API_KEY}
 CONFIG_PATH = Path("config/sensors.json")
-OUTPUT_ROOT = Path("data/raw")
-FRESHNESS_HOURS = 24  # drop readings older than this; OpenAQ "latest" can be years stale
+LOCAL_OUTPUT_ROOT = Path("data/raw")
+FRESHNESS_HOURS = 24
 
+
+# ---------------------------------------------------------------------------
+# Config + API helpers (unchanged from last version)
+# ---------------------------------------------------------------------------
 
 def load_config() -> dict:
     if not CONFIG_PATH.exists():
@@ -36,7 +46,6 @@ def load_config() -> dict:
 
 
 def build_sensor_lookup(config: dict) -> dict[int, dict]:
-    """Flatten config into sensor_id -> metadata for fast enrichment."""
     lookup = {}
     for city in config["cities"]:
         for sensor in city["sensors"]:
@@ -52,7 +61,6 @@ def build_sensor_lookup(config: dict) -> dict[int, dict]:
 
 
 def fetch_location_latest(location_id: int) -> list[dict]:
-    """One API call: returns latest reading for every sensor at this location."""
     try:
         resp = requests.get(
             f"{BASE_URL}/locations/{location_id}/latest",
@@ -67,7 +75,6 @@ def fetch_location_latest(location_id: int) -> list[dict]:
 
 
 def is_fresh(measured_at_iso: str | None, now: datetime, max_hours: int) -> bool:
-    """True if the reading is recent enough to keep."""
     if not measured_at_iso:
         return False
     try:
@@ -78,8 +85,6 @@ def is_fresh(measured_at_iso: str | None, now: datetime, max_hours: int) -> bool
 
 
 def collect_readings(config: dict, ingested_at: datetime) -> list[dict]:
-    """Walk every city's location, expand into one row per sensor reading.
-    Drops readings whose measured_at_utc is older than FRESHNESS_HOURS."""
     sensor_meta = build_sensor_lookup(config)
     rows = []
     dropped_stale = 0
@@ -120,28 +125,67 @@ def collect_readings(config: dict, ingested_at: datetime) -> list[dict]:
     return rows
 
 
-def write_parquet(rows: list[dict], ingested_at: datetime) -> Path | None:
-    """Write rows as Parquet under data/raw/dt=YYYY-MM-DD/HH-MM-SS.parquet.
-    Returns None (no crash) if there are no rows."""
+# ---------------------------------------------------------------------------
+# Writers — local OR S3, chosen by env var
+# ---------------------------------------------------------------------------
+
+def table_to_parquet_bytes(table: pa.Table) -> bytes:
+    """Serialize a PyArrow Table to Parquet bytes in memory (no disk involved)."""
+    buf = io.BytesIO()
+    pq.write_table(table, buf, compression="snappy")
+    return buf.getvalue()
+
+
+def write_local(table: pa.Table, ingested_at: datetime) -> str:
+    date_part = ingested_at.strftime("%Y-%m-%d")
+    time_part = ingested_at.strftime("%H-%M-%S")
+    out_dir = LOCAL_OUTPUT_ROOT / f"dt={date_part}"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / f"{time_part}.parquet"
+    pq.write_table(table, out_path, compression="snappy")
+    return f"{out_path}  ({out_path.stat().st_size:,} bytes)"
+
+
+def write_s3(table: pa.Table, ingested_at: datetime, bucket: str) -> str:
+    # Lazy import — only needed when we actually go to S3
+    import boto3
+
+    date_part = ingested_at.strftime("%Y-%m-%d")
+    time_part = ingested_at.strftime("%H-%M-%S")
+    key = f"{S3_PREFIX}/dt={date_part}/{time_part}.parquet"
+    body = table_to_parquet_bytes(table)
+
+    s3 = boto3.client("s3")
+    s3.put_object(
+        Bucket=bucket,
+        Key=key,
+        Body=body,
+        ContentType="application/octet-stream",
+    )
+    return f"s3://{bucket}/{key}  ({len(body):,} bytes)"
+
+
+def write_output(rows: list[dict], ingested_at: datetime) -> str | None:
     if not rows:
         print("⚠️  No fresh rows this run — skipping file write.")
         return None
 
     table = pa.Table.from_pylist(rows)
 
-    date_part = ingested_at.strftime("%Y-%m-%d")
-    time_part = ingested_at.strftime("%H-%M-%S")
-    out_dir = OUTPUT_ROOT / f"dt={date_part}"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    out_path = out_dir / f"{time_part}.parquet"
+    if S3_BUCKET:
+        return write_s3(table, ingested_at, S3_BUCKET)
+    else:
+        return write_local(table, ingested_at)
 
-    pq.write_table(table, out_path, compression="snappy")
-    return out_path
 
+# ---------------------------------------------------------------------------
+# Entrypoint
+# ---------------------------------------------------------------------------
 
 def main():
     ingested_at = datetime.now(timezone.utc)
-    print(f"Ingestion run @ {ingested_at.isoformat()}")
+    mode = f"S3 ({S3_BUCKET})" if S3_BUCKET else "local disk"
+    print(f"Ingestion run @ {ingested_at.isoformat()}  [mode: {mode}]")
 
     config = load_config()
     print(f"Polling {len(config['cities'])} locations...\n")
@@ -149,9 +193,9 @@ def main():
     rows = collect_readings(config, ingested_at)
     print(f"\nCollected {len(rows)} fresh readings")
 
-    out_path = write_parquet(rows, ingested_at)
-    if out_path:
-        print(f"✅ Wrote {out_path}  ({out_path.stat().st_size:,} bytes)")
+    location = write_output(rows, ingested_at)
+    if location:
+        print(f"✅ Wrote {location}")
 
 
 if __name__ == "__main__":
