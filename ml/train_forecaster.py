@@ -22,18 +22,18 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error
 # ---------- Config ----------
 BUCKET = os.environ["AIRCAST_S3_BUCKET"]
 DATABASE = "aircast_dbt_marts"
-TARGET_PARAMETER = "pm25"     # train on PM2.5 only for now (most actionable)
-TEST_FRACTION = 0.2           # last 20% of rows per city held out for evaluation
-MIN_TRAIN_ROWS = 3            # bail out if we have less than this (set low for demo)
+TARGET_PARAMETER = "pm25"
+TEST_FRACTION = 0.2
+MIN_TRAIN_ROWS = 3
 
-# Minimal feature set — works from row 2 of each (city, parameter) series.
-# Once EventBridge has run for 24+ hours, expand to include lag_2h, lag_3h,
-# rolling_avg_6h, rolling_std_6h for richer signal.
+# Only require value + target to be non-null.
+# Lag features are allowed to be NaN (first few rows of each series).
+REQUIRED_COLS = ["value", "target_next_hour"]
 FEATURE_COLS = [
-    "value",            # current value
-    "value_lag_1h",     # value 1 hour ago
-    "hour_of_day",      # daily cycle
-    "day_of_week",      # weekly cycle
+    "value",
+    "value_lag_1h",
+    "hour_of_day",
+    "day_of_week",
 ]
 TARGET_COL = "target_next_hour"
 
@@ -91,17 +91,20 @@ def chronological_split(df: pd.DataFrame, test_fraction: float):
         test_frames.append(group.iloc[cutoff:])
 
     train = pd.concat(train_frames, ignore_index=True) if train_frames else pd.DataFrame()
-    test = pd.concat(test_frames, ignore_index=True) if test_frames else pd.DataFrame()
+    test  = pd.concat(test_frames,  ignore_index=True) if test_frames  else pd.DataFrame()
     return train, test
 
 
 # ---------- Features / target prep ----------
 
 def prepare_xy(df: pd.DataFrame):
-    """Drop rows with any NaN in features or target."""
+    """Drop rows missing value or target; fill lag NaNs with current value."""
     if df.empty:
         return pd.DataFrame(), pd.Series(dtype=float)
-    clean = df.dropna(subset=FEATURE_COLS + [TARGET_COL])
+    # Only require the columns we absolutely need
+    clean = df.dropna(subset=REQUIRED_COLS).copy()
+    # Fill missing lags with current value (reasonable cold-start assumption)
+    clean["value_lag_1h"] = clean["value_lag_1h"].fillna(clean["value"])
     X = clean[FEATURE_COLS].astype(float)
     y = clean[TARGET_COL].astype(float)
     return X, y
@@ -110,16 +113,14 @@ def prepare_xy(df: pd.DataFrame):
 # ---------- Baseline ----------
 
 def evaluate_baseline(test: pd.DataFrame):
-    """Naive baseline: next-hour value == current value. The bar to beat."""
+    """Naive baseline: next-hour value == current value."""
     if test.empty:
         return float("nan"), float("nan")
     clean = test.dropna(subset=["value", TARGET_COL])
     if len(clean) == 0:
         return float("nan"), float("nan")
-    y_true = clean[TARGET_COL]
-    y_pred = clean["value"]
-    mae = mean_absolute_error(y_true, y_pred)
-    rmse = np.sqrt(mean_squared_error(y_true, y_pred))
+    mae  = mean_absolute_error(clean[TARGET_COL], clean["value"])
+    rmse = np.sqrt(mean_squared_error(clean[TARGET_COL], clean["value"]))
     return mae, rmse
 
 
@@ -127,22 +128,15 @@ def evaluate_baseline(test: pd.DataFrame):
 
 def train_and_evaluate(train: pd.DataFrame, test: pd.DataFrame):
     X_train, y_train = prepare_xy(train)
-    X_test, y_test = prepare_xy(test)
+    X_test,  y_test  = prepare_xy(test)
 
     print(f"\nTraining rows: {len(X_train)}")
 
     if len(X_train) < MIN_TRAIN_ROWS:
         print(f"\n⚠️  Only {len(X_train)} usable rows (need ≥{MIN_TRAIN_ROWS}).")
-        print(f"    The pipeline works — just waiting for EventBridge to accumulate hourly buckets.")
-        print(f"    Try again in a few hours once dbt rebuilds the features mart.")
-        if not train.empty:
-            print(f"    Diagnostic info:")
-            print(f"      - Distinct cities in features: {train['city'].nunique()}")
-            print(f"      - Earliest hour_utc:           {train['hour_utc'].min()}")
-            print(f"      - Latest hour_utc:             {train['hour_utc'].max()}")
+        print(f"    Try again after more data accumulates.")
         return None
 
-    # The model: gradient boosting. Decent default for tabular + small data.
     model = GradientBoostingRegressor(
         n_estimators=100,
         max_depth=3,
@@ -152,21 +146,15 @@ def train_and_evaluate(train: pd.DataFrame, test: pd.DataFrame):
     model.fit(X_train, y_train)
     print("✅ Model trained")
 
-    # Baseline
     baseline_mae, baseline_rmse = evaluate_baseline(test)
 
-    # Model evaluation
     if X_test is None or len(X_test) == 0:
-        print("\n⚠️  Not enough data for a real test split — reporting train-set metrics only.")
+        print("\n⚠️  No test rows — reporting train metrics only.")
         y_pred_train = model.predict(X_train)
-        train_mae = mean_absolute_error(y_train, y_pred_train)
-        train_rmse = np.sqrt(mean_squared_error(y_train, y_pred_train))
-        print(f"\n  Train MAE:  {train_mae:.3f} µg/m³")
-        print(f"  Train RMSE: {train_rmse:.3f} µg/m³")
-        print(f"  (no held-out test — interpret cautiously)")
+        print(f"  Train MAE:  {mean_absolute_error(y_train, y_pred_train):.3f} µg/m³")
     else:
         y_pred = model.predict(X_test)
-        model_mae = mean_absolute_error(y_test, y_pred)
+        model_mae  = mean_absolute_error(y_test, y_pred)
         model_rmse = np.sqrt(mean_squared_error(y_test, y_pred))
 
         print("\n--- Evaluation (held-out test set) ---")
@@ -179,12 +167,9 @@ def train_and_evaluate(train: pd.DataFrame, test: pd.DataFrame):
             verdict = "✅ beats" if improvement > 0 else "❌ worse than"
             print(f"  → Model {verdict} baseline by {abs(improvement):.1f}% on MAE")
 
-    # Feature importance
     print("\n--- Feature importance ---")
-    importances = sorted(zip(FEATURE_COLS, model.feature_importances_), key=lambda x: -x[1])
-    for feat, imp in importances:
-        bar = "█" * int(imp * 40)
-        print(f"  {feat:24s} {imp:.3f}  {bar}")
+    for feat, imp in sorted(zip(FEATURE_COLS, model.feature_importances_), key=lambda x: -x[1]):
+        print(f"  {feat:24s} {imp:.3f}  {'█' * int(imp * 40)}")
 
     return model
 
@@ -203,8 +188,7 @@ def save_model(model):
 def main():
     df = load_features()
     if df.empty:
-        sys.exit("❌ No features available. Has the EventBridge rule been collecting? "
-                 "Have you run `dbt build` recently?")
+        sys.exit("❌ No features available.")
 
     train, test = chronological_split(df, TEST_FRACTION)
     print(f"\nSplit: {len(train)} train rows, {len(test)} test rows")
